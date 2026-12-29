@@ -1,0 +1,61 @@
+name: Auto Video Builder (HyperFrames + FFmpeg + Whisper)
+
+on:
+  workflow_dispatch:
+    inputs:
+      input_file:
+        description: 'Input video/audio path inside repo (e.g., input/video.mp4)'
+        required: true
+        default: 'input/video.mp4'
+      whisper_model:
+        description: 'Whisper model (tiny, base, small)'
+        required: false
+        default: 'base'
+
+jobs:
+  build-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install HyperFrames
+        run: npm install -g hyperframes
+
+      - name: Install Whisper
+        run: pip install -U openai-whisper
+
+      - name: Prepare output folder
+        run: mkdir -p output
+
+      - name: Transcribe audio with Whisper
+        if: ${{ hashFiles(inputs.input_file) != '' }}
+        run: |
+          whisper "${{ inputs.input_file }}" --model "${{ inputs.whisper_model }}" --output_format srt --output_dir output
+
+      - name: Check tools ready
+        run: |
+          ffmpeg -version | head -n 1
+          hyperframes --help | head -n 3
+          whisper --help | head -n 3
+
+      - name: Upload output artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video-output
+          path: output/
